@@ -22,6 +22,6 @@ const storage = multer.diskStorage({
   },
 });
 
-const upload = multer({ storage: storage });
+const upload = multer({ storage, limits: { fileSize: 8 * 1024 * 1024 } });
 
 export const multerMiddleware = upload.array("images", 5); // Accept up to 5 images

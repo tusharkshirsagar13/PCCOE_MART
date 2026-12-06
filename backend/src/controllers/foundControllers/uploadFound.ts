@@ -1,74 +1,44 @@
-import { Request, Response } from "express";
+import { Response } from "express";
+import { AuthenticatedRequest } from "../../middlewares/authMiddleware";
 import { foundModel } from "../../models/foundModel";
-import uploadimage from "../../utils/imageUploader";
-import { UserModel } from "../../models/userModel";
-import fs from "fs";
+import { cleanupUploads, saveWithListingImages, UnsupportedImageError } from "../../utils/imageUploader";
 
-const getImageUrlFromKey = (key: string): string => {
-
-  const bucket = process.env.S3_BUCKET_NAME!;
-  const region = process.env.AWS_REGION!;
-
-  return `https://${bucket}.s3.${region}.amazonaws.com/${key}`;
-};
-
-const uploadFound = async (req: Request, res: Response) => {
-
-  // @ts-ignore
-  const id = req.userId;
-
-  console.log(req.body);
+const uploadFound = async (req: AuthenticatedRequest, res: Response) => {
+  const { name, description, category } = req.body ?? {};
+  const finder = req.userId;
+  if (!name || !description || !category || !finder) {
+    await cleanupUploads(req);
+    return res.status(400).json({
+      success: false,
+      message: "All required fields must be provided",
+    });
+  }
 
   try {
+    const found = new foundModel({ name, description, category, finder });
+    await found.validate();
 
-    const { name, description, category} = req.body;
-    console.log(name, description, category);
-
-    if (!name || !description || !category ) {
-      return res.status(400).json({
-        success: false,
-        message: "All required fields must be provided",
-      });
-    }
-    console.log("done");
-
-    const files = req.files as Express.Multer.File[];
-    const imageUrls: string[] = [];
-
-    for (const file of files) {
-      const filepath = file.path;
-      const filename = file.originalname;
-
-      const s3key = await uploadimage(filename, filepath);
-      const s3Url = getImageUrlFromKey(s3key);
-      imageUrls.push(s3Url);
-
-      fs.unlinkSync(filepath);
-    }
-
-    console.log(imageUrls);
-    
-    const newFoundItem = new foundModel({
-      name,
-      description,
-      category,
-      imageUrls,
-      finder : id,
+    const savedFound = await saveWithListingImages(req, async (imageUrls) => {
+      found.imageUrls = imageUrls;
+      return found.save();
     });
-
-    const savedFoundItem = await newFoundItem.save();
 
     res.status(201).json({
       success: true,
       message: "Found item uploaded successfully",
-      data: savedFoundItem,
+      data: savedFound,
     });
-  } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      message: "Failed to upload found item",
-      error: error.message,
-    });
+  } catch (error) {
+    if (error instanceof UnsupportedImageError) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
+    if (error instanceof Error && error.name === "ValidationError") {
+      return res.status(400).json({ success: false, message: "Check the found item fields and try again" });
+    }
+    console.error("Found item upload failed:", error instanceof Error ? error.name : "Error");
+    res.status(500).json({ success: false, message: "Failed to upload found item" });
+  } finally {
+    await cleanupUploads(req);
   }
 };
 

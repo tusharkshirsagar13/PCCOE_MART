@@ -17,7 +17,7 @@ const purchaseRouter = express.Router();
 purchaseRouter.get("/all", authMiddleware,getAllPurchases);
 purchaseRouter.post("/category", authMiddleware, getPurchasesByCategory);
 purchaseRouter.get("/user", authMiddleware, getPurchasesByUserId);
-purchaseRouter.post("/upload", multerMiddleware, authMiddleware, uploadPurchase);
+purchaseRouter.post("/upload", authMiddleware, multerMiddleware, uploadPurchase);
 purchaseRouter.post("/search", authMiddleware, searchPurchase);
 purchaseRouter.post('/detail', authMiddleware, getPurchaseDetails);
 purchaseRouter.post('/delete', authMiddleware, deletePurchaseById);
