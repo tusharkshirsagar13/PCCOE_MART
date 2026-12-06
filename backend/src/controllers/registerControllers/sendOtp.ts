@@ -16,6 +16,12 @@ export const sendOtp = async (req: Request, res: Response) => {
       .json({ msg: "Only PCCOE college emails are allowed." });
   }
 
+  const sender = process.env.EMAIL_FROM?.trim() || process.env.EMAIL_USER?.trim();
+  if (!sender || /@smtp-brevo\.com$/i.test(sender)) {
+    console.error("OTP email requires a verified EMAIL_FROM address.");
+    return res.status(503).json({ msg: "OTP email is temporarily unavailable." });
+  }
+
   const otp = Math.floor(100000 + Math.random() * 900000).toString();
   const expiresAt = Date.now() + 5 * 60 * 1000; // 5 minutes
 
@@ -23,7 +29,7 @@ export const sendOtp = async (req: Request, res: Response) => {
 
   try {
     await transporter.sendMail({
-      from: `PCCOE Mart <${process.env.EMAIL_USER}>`,
+      from: { name: "PCCOE Mart", address: sender },
       to: email,
       subject: "Your OTP for PCCOE Mart Signup",
       text: `Your OTP is ${otp}. It expires in 5 minutes.`,
